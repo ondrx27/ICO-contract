@@ -26,7 +26,7 @@ const TOKENS_PER_ONDRIX: u64 = 1_000_000_000;
 const TOKEN_PRICE_USD: u64 = 180_000; // $0.18 per token
 const USD_PER_MICRO_USD: u128 = 1_000_000;
 const MIN_PURCHASE_LAMPORTS: u64 = 10_000_000; // 0.01 SOL minimum
-const MAX_PRICE_AGE_SECONDS: i64 = 3600; // 1 hour for devnet (300 for mainnet)
+const MAX_PRICE_AGE_SECONDS: i64 = 300; // 5 minutes for mainnet
 
 const CHAINLINK_PROGRAM_ID: Pubkey = Pubkey::new_from_array([
     241, 75, 246, 90, 213, 107, 210, 186, 113, 94, 69, 116, 44, 35, 31, 39, 214, 54, 33, 207, 91, 119, 143, 55, 193, 162, 72, 149, 29, 23, 86, 2
@@ -64,7 +64,7 @@ pub enum OndrixError {
     InvalidProgramAccount,
 }
 
-impl From<OndrixError> for ProgramError {
+impl From<OndrixError> for ProgramError {                                                                                                                                   
     fn from(e: OndrixError) -> Self {
         ProgramError::Custom(e as u32)
     }
@@ -129,13 +129,13 @@ fn initialize(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
     drop(account_data); // Release borrow before writing
 
     let (expected_token_auth, token_bump) =
-        Pubkey::find_program_address(&[b"token_vault"], program_id);
+        Pubkey::find_program_address(&[b"token_vault", sale_account.key.as_ref()], program_id);
     if expected_token_auth != *token_vault_authority.key {
         return Err(OndrixError::Unauthorized.into());
     }
 
     let (expected_sol_vault, sol_bump) =
-        Pubkey::find_program_address(&[b"sol_vault"], program_id);
+        Pubkey::find_program_address(&[b"sol_vault", sale_account.key.as_ref()], program_id);
     if expected_sol_vault != *sol_vault.key {
         return Err(OndrixError::Unauthorized.into());
     }
@@ -205,13 +205,13 @@ fn buy_ondrx(
     let mut sale_state = SaleState::deserialize(&mut &sale_account.data.borrow()[..])?;
 
     // Validate token_vault_authority PDA
-    let (expected_token_auth, _) = Pubkey::find_program_address(&[b"token_vault"], program_id);
+    let (expected_token_auth, _) = Pubkey::find_program_address(&[b"token_vault", sale_account.key.as_ref()], program_id);
     if token_vault_authority.key != &expected_token_auth {
         return Err(OndrixError::Unauthorized.into());
     }
 
     // Validate sol_vault PDA
-    let (expected_sol_vault, _) = Pubkey::find_program_address(&[b"sol_vault"], program_id);
+    let (expected_sol_vault, _) = Pubkey::find_program_address(&[b"sol_vault", sale_account.key.as_ref()], program_id);
     if sol_vault.key != &expected_sol_vault {
         return Err(OndrixError::Unauthorized.into());
     }
@@ -330,7 +330,7 @@ fn buy_ondrx(
             buyer_token_account.clone(),
             token_vault_authority.clone(),
         ],
-        &[&[b"token_vault", &[sale_state.token_vault_bump]]],
+        &[&[b"token_vault", sale_account.key.as_ref(), &[sale_state.token_vault_bump]]],
     )?;
 
     sale_state.total_collected = sale_state
@@ -368,7 +368,7 @@ fn withdraw(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
     }
 
     // Validate sol_vault PDA
-    let (expected_sol_vault, _) = Pubkey::find_program_address(&[b"sol_vault"], program_id);
+    let (expected_sol_vault, _) = Pubkey::find_program_address(&[b"sol_vault", sale_account.key.as_ref()], program_id);
     if sol_vault.key != &expected_sol_vault {
         return Err(OndrixError::Unauthorized.into());
     }
@@ -409,7 +409,7 @@ fn withdraw(program_id: &Pubkey, accounts: &[AccountInfo]) -> ProgramResult {
     invoke_signed(
         &system_instruction::transfer(sol_vault.key, recipient.key, amount),
         &[sol_vault.clone(), recipient.clone(), system_program.clone()],
-        &[&[b"sol_vault", &[sale_state.sol_vault_bump]]],
+        &[&[b"sol_vault", sale_account.key.as_ref(), &[sale_state.sol_vault_bump]]],
     )?;
 
     sale_state.total_collected = 0;
@@ -449,7 +449,7 @@ fn withdraw_tokens(
     }
 
     // Validate token_vault_authority PDA
-    let (expected_token_auth, _) = Pubkey::find_program_address(&[b"token_vault"], program_id);
+    let (expected_token_auth, _) = Pubkey::find_program_address(&[b"token_vault", sale_account.key.as_ref()], program_id);
     if token_vault_authority.key != &expected_token_auth {
         return Err(OndrixError::Unauthorized.into());
     }
@@ -536,7 +536,7 @@ fn withdraw_tokens(
             recipient_token_account.clone(),
             token_vault_authority.clone(),
         ],
-        &[&[b"token_vault", &[sale_state.token_vault_bump]]],
+        &[&[b"token_vault", sale_account.key.as_ref(), &[sale_state.token_vault_bump]]],
     )?;
 
 
